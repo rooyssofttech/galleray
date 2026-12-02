@@ -50,6 +50,13 @@ public class FileListAdapter extends RecyclerView.Adapter<FileListAdapter.FileVi
     }
 
     public void submitList(List<FileItem> newList) {
+        if (fileList.isEmpty()) {
+            if (newList != null && !newList.isEmpty()) {
+                fileList.addAll(newList);
+                notifyItemRangeInserted(0, fileList.size());
+            }
+            return;
+        }
         DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override
             public int getOldListSize() { return fileList.size(); }
@@ -151,15 +158,14 @@ public class FileListAdapter extends RecyclerView.Adapter<FileListAdapter.FileVi
                     tvFileDetails.setText("Folder • " + DateUtils.formatDate(item.getLastModified()));
                 }
             } else {
-                String ext = item.getExtension().toLowerCase();
+                String ext = item.getExtension().toLowerCase(java.util.Locale.ROOT);
                 if (ext.equals("jpg") || ext.equals("png") || ext.equals("jpeg") || ext.equals("webp") || ext.equals("mp4")) {
                     Glide.with(context)
                             .load(new File(item.getPath()))
-                            .thumbnail(0.2f)
                             .override(120, 120)
                             .diskCacheStrategy(DiskCacheStrategy.ALL)
                             .centerCrop()
-                            .transition(DrawableTransitionOptions.withCrossFade())
+                            .dontAnimate()
                             .placeholder(FileUtils.getFileIconRes(item))
                             .into(imgFileIcon);
                 } else {

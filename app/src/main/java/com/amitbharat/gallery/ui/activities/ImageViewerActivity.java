@@ -157,7 +157,7 @@ public class ImageViewerActivity extends AppCompatActivity implements ViewPagerM
             if (currentPosition < mediaList.size()) {
                 MediaItem item = mediaList.get(currentPosition);
                 if (item.getPath() == null) return;
-                Executors.newSingleThreadExecutor().execute(() -> {
+                bgExecutor.execute(() -> {
                     boolean isFav = favoriteDao.isFavorite(item.getPath());
                     if (isFav) {
                         favoriteDao.deleteByPath(item.getPath());
@@ -194,8 +194,14 @@ public class ImageViewerActivity extends AppCompatActivity implements ViewPagerM
         binding.btnWallpaper.setOnClickListener(v -> {
             if (currentPosition < mediaList.size()) {
                 MediaItem item = mediaList.get(currentPosition);
-                boolean success = MediaUtils.setWallpaper(this, item.getUri());
-                Toast.makeText(this, success ? "Wallpaper set successfully!" : "Failed to set wallpaper", Toast.LENGTH_SHORT).show();
+                bgExecutor.execute(() -> {
+                    boolean success = MediaUtils.setWallpaper(this, item.getUri());
+                    runOnUiThread(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            Toast.makeText(this, success ? "Wallpaper set successfully!" : "Failed to set wallpaper", Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                });
             }
         });
 
@@ -228,7 +234,16 @@ public class ImageViewerActivity extends AppCompatActivity implements ViewPagerM
     private void showExifInfoBottomSheet() {
         if (currentPosition >= mediaList.size()) return;
         MediaItem item = mediaList.get(currentPosition);
-        ExifInfo info = ExifHelper.extractExif(this, item);
+        bgExecutor.execute(() -> {
+            ExifInfo info = ExifHelper.extractExif(this, item);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                presentExifInfoBottomSheet(info);
+            });
+        });
+    }
+
+    private void presentExifInfoBottomSheet(ExifInfo info) {
 
         BottomSheetDialog dialog = new BottomSheetDialog(this);
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_file_properties, null);

@@ -46,16 +46,24 @@ public class FoldersFragment extends Fragment implements FolderGridAdapter.OnFol
         adapter.setListener(this);
 
         binding.recyclerViewFolders.setLayoutManager(new GridLayoutManager(requireContext(), 2));
+        binding.recyclerViewFolders.setHasFixedSize(true);
+        binding.recyclerViewFolders.setItemViewCacheSize(16);
         binding.recyclerViewFolders.setAdapter(adapter);
 
         binding.swipeRefresh.setOnRefreshListener(() -> {
             hasLoaded = true;
-            viewModel.loadFolders();
+            viewModel.refreshFolders();
         });
 
         viewModel.getFoldersList().observe(getViewLifecycleOwner(), folders -> {
             allFolders = folders != null ? new ArrayList<>(folders) : new ArrayList<>();
+            android.os.Parcelable lmState = binding.recyclerViewFolders.getLayoutManager() != null
+                    ? binding.recyclerViewFolders.getLayoutManager().onSaveInstanceState()
+                    : null;
             adapter.submitList(new ArrayList<>(allFolders));
+            if (lmState != null && binding.recyclerViewFolders.getLayoutManager() != null) {
+                binding.recyclerViewFolders.getLayoutManager().onRestoreInstanceState(lmState);
+            }
             binding.emptyState.setVisibility(allFolders.isEmpty() ? View.VISIBLE : View.GONE);
         });
 

@@ -31,6 +31,10 @@ public class FoldersViewModel extends AndroidViewModel {
     }
 
     public void loadFolders() {
-        mediaRepository.loadMedia(FilterOptions.SortOrder.DATE_DESC);
+        mediaRepository.loadMediaIfNeeded(FilterOptions.SortOrder.DATE_DESC);
+    }
+
+    public void refreshFolders() {
+        mediaRepository.loadMedia(FilterOptions.SortOrder.DATE_DESC, true);
     }
 }

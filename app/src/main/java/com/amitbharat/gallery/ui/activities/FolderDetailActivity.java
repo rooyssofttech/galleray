@@ -56,6 +56,7 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
     private int currentLoadedCount = 0;
     private boolean isLoadingMore = false;
     private final AtomicInteger folderLoadReqId = new AtomicInteger(0);
+    private final java.util.concurrent.ExecutorService bgExecutor = Executors.newFixedThreadPool(2);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,7 +94,7 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
     }
 
     private void loadSubfolders() {
-        Executors.newSingleThreadExecutor().execute(() -> {
+        bgExecutor.execute(() -> {
             String path = folderItem.getFolderPath();
             if (path == null) return;
             File dir = new File(path);
@@ -203,6 +204,10 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
         adapter = new MediaGridAdapter(this);
         adapter.setListener(this);
         setupLayoutManager();
+        binding.recyclerViewMedia.setHasFixedSize(true);
+        binding.recyclerViewMedia.setItemViewCacheSize(24);
+        binding.recyclerViewMedia.getRecycledViewPool().setMaxRecycledViews(0, 40);
+        binding.recyclerViewMedia.getRecycledViewPool().setMaxRecycledViews(2, 12);
         binding.recyclerViewMedia.setAdapter(adapter);
         binding.swipeRefresh.setOnRefreshListener(() -> {
             currentLoadedCount = 0;
@@ -220,7 +225,13 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
                     int totalCount = lm.getItemCount();
                     int lastVisible = ((LinearLayoutManager) lm).findLastVisibleItemPosition();
                     if (!isLoadingMore && currentLoadedCount < mediaItems.size() && totalCount <= lastVisible + 20) {
-                        loadNextChunk();
+                        isLoadingMore = true;
+                        recyclerView.post(() -> {
+                            if (binding != null && !isFinishing() && !isDestroyed()) {
+                                loadNextChunk();
+                            }
+                            isLoadingMore = false;
+                        });
                     }
                 }
             }
@@ -228,19 +239,17 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
     }
 
     private void loadNextChunk() {
-        if (isLoadingMore || currentLoadedCount >= mediaItems.size()) return;
-        isLoadingMore = true;
+        if (currentLoadedCount >= mediaItems.size()) return;
         int nextCount = Math.min(currentLoadedCount + LOAD_MORE_PAGE_SIZE, mediaItems.size());
-        currentLoadedCount = nextCount;
-        List<MediaItem> sub = new ArrayList<>(mediaItems.subList(0, nextCount));
-        List<MediaItem> withHeaders;
+        List<MediaItem> moreSlice = mediaItems.subList(currentLoadedCount, nextCount);
+        List<MediaItem> moreItems;
         if (currentSort == FilterOptions.SortOrder.DATE_DESC || currentSort == FilterOptions.SortOrder.DATE_ASC) {
-            withHeaders = MediaUtils.insertDateHeaders(sub);
+            moreItems = MediaUtils.insertDateHeaders(moreSlice, adapter.getLastHeaderTitle());
         } else {
-            withHeaders = sub;
+            moreItems = new ArrayList<>(moreSlice);
         }
-        adapter.submitList(withHeaders);
-        isLoadingMore = false;
+        currentLoadedCount = nextCount;
+        adapter.appendItems(moreItems);
     }
 
     private void setupLayoutManager() {
@@ -309,7 +318,7 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
         binding.btnFavorite.setOnClickListener(v -> {
             if (selectedItems.isEmpty()) return;
             List<MediaItem> toToggle = new ArrayList<>(selectedItems);
-            Executors.newSingleThreadExecutor().execute(() -> {
+            bgExecutor.execute(() -> {
                 for (MediaItem m : toToggle) {
                     if (m.getPath() != null) {
                         boolean isFav = favoriteDao.isFavorite(m.getPath());
@@ -460,18 +469,18 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
     private void loadFolderMedia() {
         binding.progressBar.setVisibility(View.VISIBLE);
         final int reqId = folderLoadReqId.incrementAndGet();
-        Executors.newSingleThreadExecutor().execute(() -> {
+        bgExecutor.execute(() -> {
             List<FavoriteEntity> favs = favoriteDao.getAllFavoritesSync();
-            Set<String> favPaths = new HashSet<>();
+            Set<String> favPaths = new HashSet<>(favs.size() * 2);
             for (FavoriteEntity f : favs) {
                 favPaths.add(f.getMediaPath());
             }
 
             String targetFolder = folderItem.getFolderPath();
             long targetBucketId = folderItem.getBucketId();
-            List<MediaItem> accumulated = new ArrayList<>();
+            List<MediaItem> accumulated = new ArrayList<>(128);
 
-            MediaUtils.queryFolderMediaProgressive(this, targetBucketId, targetFolder, currentSort, 60, (packet, isFirstPacket, isDone) -> {
+            MediaUtils.queryFolderMediaProgressive(this, targetBucketId, targetFolder, currentSort, 80, (packet, isFirstPacket, isDone) -> {
                 if (reqId != folderLoadReqId.get()) {
                     return; // Cancelled by newer request
                 }
@@ -484,30 +493,62 @@ public class FolderDetailActivity extends AppCompatActivity implements MediaGrid
 
                 accumulated.addAll(packet);
 
-                runOnUiThread(() -> {
-                    if (reqId != folderLoadReqId.get()) return;
-                    mediaItems.clear();
-                    mediaItems.addAll(accumulated);
-                    int targetCount = Math.max(currentLoadedCount, INITIAL_PAGE_SIZE);
-                    int displayCount = Math.min(targetCount, mediaItems.size());
-                    currentLoadedCount = displayCount;
-                    List<MediaItem> sub = new ArrayList<>(mediaItems.subList(0, displayCount));
-                    List<MediaItem> withHeaders;
-                    if (currentSort == FilterOptions.SortOrder.DATE_DESC || currentSort == FilterOptions.SortOrder.DATE_ASC) {
-                        withHeaders = MediaUtils.insertDateHeaders(sub);
-                    } else {
-                        withHeaders = sub;
+                if (isFirstPacket || isDone) {
+                    boolean hadExisting = !mediaItems.isEmpty();
+                    if (hadExisting && !isDone) {
+                        return;
                     }
-                    adapter.submitList(withHeaders);
-                    binding.toolbar.setSubtitle(mediaItems.size() + (mediaItems.size() == 1 ? " item" : " items"));
+                    final List<MediaItem> snapshot = new ArrayList<>(accumulated);
+                    runOnUiThread(() -> {
+                        if (reqId != folderLoadReqId.get() || isFinishing() || isDestroyed()) return;
+                        android.os.Parcelable lmState = binding.recyclerViewMedia.getLayoutManager() != null
+                                ? binding.recyclerViewMedia.getLayoutManager().onSaveInstanceState()
+                                : null;
+                        int prevDisplayedCount = currentLoadedCount;
+                        MediaItem prevFirst = mediaItems.isEmpty() ? null : mediaItems.get(0);
+                        MediaItem prevLastDisplayed = (prevDisplayedCount > 0 && prevDisplayedCount <= mediaItems.size())
+                                ? mediaItems.get(prevDisplayedCount - 1) : null;
 
-                    if (isFirstPacket || isDone) {
+                        mediaItems.clear();
+                        mediaItems.addAll(snapshot);
+                        int targetCount = Math.max(currentLoadedCount, INITIAL_PAGE_SIZE);
+                        int displayCount = Math.min(targetCount, mediaItems.size());
+                        currentLoadedCount = displayCount;
+
+                        boolean prefixUnchanged = prevDisplayedCount > 0
+                                && prevDisplayedCount == displayCount
+                                && displayCount <= mediaItems.size()
+                                && prevFirst != null && prevFirst.equals(mediaItems.get(0))
+                                && prevLastDisplayed != null && prevLastDisplayed.equals(mediaItems.get(displayCount - 1))
+                                && adapter.getItemCount() > 0;
+
+                        if (!prefixUnchanged) {
+                            List<MediaItem> sub = new ArrayList<>(mediaItems.subList(0, displayCount));
+                            List<MediaItem> withHeaders;
+                            if (currentSort == FilterOptions.SortOrder.DATE_DESC || currentSort == FilterOptions.SortOrder.DATE_ASC) {
+                                withHeaders = MediaUtils.insertDateHeaders(sub);
+                            } else {
+                                withHeaders = sub;
+                            }
+                            adapter.submitList(withHeaders);
+                            if (lmState != null && binding.recyclerViewMedia.getLayoutManager() != null) {
+                                binding.recyclerViewMedia.getLayoutManager().onRestoreInstanceState(lmState);
+                            }
+                        }
+                        binding.toolbar.setSubtitle(mediaItems.size() + (mediaItems.size() == 1 ? " item" : " items"));
+
                         binding.progressBar.setVisibility(View.GONE);
                         binding.swipeRefresh.setRefreshing(false);
-                    }
-                });
+                    });
+                }
             });
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        bgExecutor.shutdown();
     }
 
     private void showSortBottomSheet() {

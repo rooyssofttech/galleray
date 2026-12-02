@@ -31,7 +31,20 @@ public class FolderGridAdapter extends RecyclerView.Adapter<FolderGridAdapter.Fo
 
     public FolderGridAdapter(Context context) {
         this.context = context;
+        setHasStableIds(true);
         setStateRestorationPolicy(StateRestorationPolicy.PREVENT_WHEN_EMPTY);
+    }
+
+    @Override
+    public long getItemId(int position) {
+        if (position >= 0 && position < folderList.size()) {
+            FolderItem item = folderList.get(position);
+            if (item.getFolderPath() != null) {
+                return item.getFolderPath().hashCode();
+            }
+            return item.getBucketId();
+        }
+        return RecyclerView.NO_ID;
     }
 
     public void setListener(OnFolderClickListener listener) {
@@ -45,6 +58,13 @@ public class FolderGridAdapter extends RecyclerView.Adapter<FolderGridAdapter.Fo
     }
 
     public void submitList(List<FolderItem> newList) {
+        if (folderList.isEmpty()) {
+            if (newList != null && !newList.isEmpty()) {
+                folderList.addAll(newList);
+                notifyItemRangeInserted(0, folderList.size());
+            }
+            return;
+        }
         DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override
             public int getOldListSize() { return folderList.size(); }
@@ -127,11 +147,10 @@ public class FolderGridAdapter extends RecyclerView.Adapter<FolderGridAdapter.Fo
                 imgFolderIcon.setVisibility(View.GONE);
                 Glide.with(context)
                         .load(folder.getCoverUri() != null ? folder.getCoverUri() : folder.getCoverPath())
-                        .thumbnail(0.2f)
                         .override(320, 320)
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .centerCrop()
-                        .transition(DrawableTransitionOptions.withCrossFade())
+                        .dontAnimate()
                         .into(imgCover);
             } else {
                 imgCover.setImageDrawable(null);

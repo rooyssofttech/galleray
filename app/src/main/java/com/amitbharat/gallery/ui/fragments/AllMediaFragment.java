@@ -54,6 +54,10 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
         adapter.setListener(this);
 
         setupLayoutManager();
+        binding.recyclerViewMedia.setHasFixedSize(true);
+        binding.recyclerViewMedia.setItemViewCacheSize(24);
+        binding.recyclerViewMedia.getRecycledViewPool().setMaxRecycledViews(0, 40);
+        binding.recyclerViewMedia.getRecycledViewPool().setMaxRecycledViews(2, 12);
         binding.recyclerViewMedia.setAdapter(adapter);
 
         setupScrollPagination();
@@ -64,6 +68,11 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
         });
 
         viewModel.getMediaList().observe(getViewLifecycleOwner(), items -> {
+            int prevDisplayedCount = currentLoadedCount;
+            MediaItem prevFirst = allMediaItems.isEmpty() ? null : allMediaItems.get(0);
+            MediaItem prevLastDisplayed = (prevDisplayedCount > 0 && prevDisplayedCount <= allMediaItems.size())
+                    ? allMediaItems.get(prevDisplayedCount - 1) : null;
+
             allMediaItems.clear();
             if (items != null) {
                 for (MediaItem item : items) {
@@ -75,9 +84,19 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
             int targetCount = Math.max(currentLoadedCount, INITIAL_PAGE_SIZE);
             int displayCount = Math.min(targetCount, allMediaItems.size());
             currentLoadedCount = displayCount;
-            List<MediaItem> sub = new ArrayList<>(allMediaItems.subList(0, displayCount));
-            List<MediaItem> withHeaders = MediaUtils.insertDateHeaders(sub);
-            adapter.submitList(withHeaders);
+
+            boolean prefixUnchanged = prevDisplayedCount > 0
+                    && prevDisplayedCount == displayCount
+                    && displayCount <= allMediaItems.size()
+                    && prevFirst != null && prevFirst.equals(allMediaItems.get(0))
+                    && prevLastDisplayed != null && prevLastDisplayed.equals(allMediaItems.get(displayCount - 1))
+                    && adapter.getItemCount() > 0;
+
+            if (!prefixUnchanged) {
+                List<MediaItem> sub = new ArrayList<>(allMediaItems.subList(0, displayCount));
+                List<MediaItem> withHeaders = MediaUtils.insertDateHeaders(sub);
+                adapter.submitList(withHeaders);
+            }
             binding.emptyState.setVisibility(allMediaItems.isEmpty() ? View.VISIBLE : View.GONE);
         });
 
@@ -97,9 +116,7 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
             }
         });
 
-        if (viewModel.getMediaList().getValue() == null || viewModel.getMediaList().getValue().isEmpty()) {
-            viewModel.loadMedia();
-        }
+        viewModel.loadMediaIfNeeded();
     }
 
     private void setupScrollPagination() {
@@ -114,7 +131,13 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
                     int totalCount = lm.getItemCount();
                     int lastVisible = ((LinearLayoutManager) lm).findLastVisibleItemPosition();
                     if (!isLoadingMore && currentLoadedCount < allMediaItems.size() && totalCount <= lastVisible + 20) {
-                        loadNextChunk();
+                        isLoadingMore = true;
+                        recyclerView.post(() -> {
+                            if (binding != null) {
+                                loadNextChunk();
+                            }
+                            isLoadingMore = false;
+                        });
                     }
                 }
             }
@@ -122,19 +145,18 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
     }
 
     private void loadNextChunk() {
-        if (isLoadingMore || currentLoadedCount >= allMediaItems.size()) return;
-        isLoadingMore = true;
+        if (currentLoadedCount >= allMediaItems.size()) return;
         int nextCount = Math.min(currentLoadedCount + LOAD_MORE_PAGE_SIZE, allMediaItems.size());
+        List<MediaItem> moreSlice = allMediaItems.subList(currentLoadedCount, nextCount);
+        String lastHeader = adapter.getLastHeaderTitle();
+        List<MediaItem> moreWithHeaders = MediaUtils.insertDateHeaders(moreSlice, lastHeader);
         currentLoadedCount = nextCount;
-        List<MediaItem> sub = new ArrayList<>(allMediaItems.subList(0, nextCount));
-        List<MediaItem> withHeaders = MediaUtils.insertDateHeaders(sub);
-        adapter.submitList(withHeaders);
-        isLoadingMore = false;
+        adapter.appendItems(moreWithHeaders);
     }
 
     public void loadDataIfNeeded() {
-        if (viewModel != null && (viewModel.getMediaList().getValue() == null || viewModel.getMediaList().getValue().isEmpty())) {
-            viewModel.loadMedia();
+        if (viewModel != null) {
+            viewModel.loadMediaIfNeeded();
         }
     }
 
@@ -249,8 +271,8 @@ public class AllMediaFragment extends Fragment implements MediaGridAdapter.OnMed
     public void onResume() {
         super.onResume();
         updateViewMode();
-        if (viewModel != null && (viewModel.getMediaList().getValue() == null || viewModel.getMediaList().getValue().isEmpty())) {
-            viewModel.loadMedia();
+        if (viewModel != null) {
+            viewModel.loadMediaIfNeeded();
         }
     }
 

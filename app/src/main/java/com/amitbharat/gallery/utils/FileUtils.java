@@ -23,12 +23,15 @@ import java.util.Locale;
 
 public class FileUtils {
 
+    private static final String[] SIZE_UNITS = new String[]{"B", "KB", "MB", "GB", "TB"};
+    private static final ThreadLocal<DecimalFormat> SIZE_DECIMAL_FORMAT =
+            ThreadLocal.withInitial(() -> new DecimalFormat("#,##0.#"));
+
     public static String formatFileSize(long bytes) {
         if (bytes <= 0) return "0 B";
-        final String[] units = new String[]{"B", "KB", "MB", "GB", "TB"};
         int digitGroups = (int) (Math.log10(bytes) / Math.log10(1024));
-        digitGroups = Math.min(digitGroups, units.length - 1);
-        return new DecimalFormat("#,##0.#").format(bytes / Math.pow(1024, digitGroups)) + " " + units[digitGroups];
+        digitGroups = Math.min(digitGroups, SIZE_UNITS.length - 1);
+        return SIZE_DECIMAL_FORMAT.get().format(bytes / Math.pow(1024, digitGroups)) + " " + SIZE_UNITS[digitGroups];
     }
 
     public static String getMimeType(String path) {

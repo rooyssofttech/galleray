@@ -26,6 +26,8 @@ public class MediaRepository {
     private final FavoriteDao favoriteDao;
     private final ExecutorService executor;
     private final AtomicInteger loadRequestId = new AtomicInteger(0);
+    private volatile boolean isLoadingInProgress = false;
+    private volatile FilterOptions.SortOrder activeSortOrder = null;
 
     private final MutableLiveData<List<MediaItem>> allMediaLive = new MutableLiveData<>(new ArrayList<>());
     private final MutableLiveData<List<FolderItem>> foldersLive = new MutableLiveData<>(new ArrayList<>());
@@ -55,18 +57,38 @@ public class MediaRepository {
     public LiveData<Boolean> getIsLoadingLive() { return isLoadingLive; }
 
     public void loadMedia(final FilterOptions.SortOrder sortOrder) {
+        loadMedia(sortOrder, true);
+    }
+
+    public void loadMediaIfNeeded(final FilterOptions.SortOrder sortOrder) {
+        List<MediaItem> existing = allMediaLive.getValue();
+        if (isLoadingInProgress && activeSortOrder == sortOrder) {
+            return;
+        }
+        if (existing != null && !existing.isEmpty() && activeSortOrder == sortOrder) {
+            return;
+        }
+        loadMedia(sortOrder, false);
+    }
+
+    public void loadMedia(final FilterOptions.SortOrder sortOrder, boolean forceRefresh) {
+        if (!forceRefresh && isLoadingInProgress && activeSortOrder == sortOrder) {
+            return;
+        }
+        isLoadingInProgress = true;
+        activeSortOrder = sortOrder;
         isLoadingLive.postValue(true);
         final int reqId = loadRequestId.incrementAndGet();
         executor.execute(() -> {
             try {
                 List<FavoriteEntity> favs = favoriteDao.getAllFavoritesSync();
-                Set<String> favPaths = new HashSet<>();
+                Set<String> favPaths = new HashSet<>(favs.size() * 2);
                 for (FavoriteEntity f : favs) {
                     favPaths.add(f.getMediaPath());
                 }
 
-                List<MediaItem> accumulated = new ArrayList<>();
-                MediaUtils.queryAllMediaProgressive(context, false, sortOrder, 60, (packet, isFirstPacket, isDone) -> {
+                List<MediaItem> accumulated = new ArrayList<>(256);
+                MediaUtils.queryAllMediaProgressive(context, false, sortOrder, 80, (packet, isFirstPacket, isDone) -> {
                     if (reqId != loadRequestId.get()) {
                         return; // Discard superseded request
                     }
@@ -79,21 +101,35 @@ public class MediaRepository {
 
                     accumulated.addAll(packet);
 
-                    // Post small packets progressively to LiveData so UI renders instantly
-                    allMediaLive.postValue(new ArrayList<>(accumulated));
+                    // Deliver first packet immediately only on cold/empty load; during refresh wait for full snapshot
+                    // so existing lists and folder grids don't shrink and jump scroll position.
+                    List<MediaItem> existingMedia = allMediaLive.getValue();
+                    List<FolderItem> existingFolders = foldersLive.getValue();
+                    boolean isInitialEmpty = (existingMedia == null || existingMedia.isEmpty());
+                    boolean isFoldersEmpty = (existingFolders == null || existingFolders.isEmpty());
 
-                    if (isFirstPacket || isDone || accumulated.size() % 240 == 0) {
+                    if ((isFirstPacket && isInitialEmpty) || isDone) {
+                        allMediaLive.postValue(new ArrayList<>(accumulated));
+                    }
+                    if ((isFirstPacket && isFoldersEmpty) || isDone) {
                         List<FolderItem> folders = MediaUtils.groupMediaByFolders(accumulated);
                         foldersLive.postValue(folders);
                     }
-
                     if (isFirstPacket || isDone) {
-                        isLoadingLive.postValue(false);
+                        if (isDone || isInitialEmpty) {
+                            isLoadingLive.postValue(false);
+                        }
+                        if (isDone) {
+                            isLoadingInProgress = false;
+                        }
                     }
                 });
             } catch (Exception e) {
                 e.printStackTrace();
-                isLoadingLive.postValue(false);
+                if (reqId == loadRequestId.get()) {
+                    isLoadingInProgress = false;
+                    isLoadingLive.postValue(false);
+                }
             }
         });
     }

@@ -513,8 +513,22 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (PermissionHelper.hasStoragePermission(this)) {
-            if (mediaViewModel != null && (mediaViewModel.getMediaList().getValue() == null || mediaViewModel.getMediaList().getValue().isEmpty())) {
-                mediaViewModel.loadMedia();
+            if (mediaViewModel != null) {
+                mediaViewModel.loadMediaIfNeeded();
+            }
+            if (deviceExplorerViewModel != null &&
+                    (deviceExplorerViewModel.getCurrentFilesLive().getValue() == null ||
+                            deviceExplorerViewModel.getCurrentFilesLive().getValue().isEmpty())) {
+                deviceExplorerViewModel.loadStorageVolumes();
+                String curPath = deviceExplorerViewModel.getCurrentPathLive().getValue();
+                if (curPath == null || curPath.isEmpty()) {
+                    File root = android.os.Environment.getExternalStorageDirectory();
+                    if (root != null) {
+                        deviceExplorerViewModel.openPath(root.getAbsolutePath());
+                    }
+                } else {
+                    deviceExplorerViewModel.refresh();
+                }
             }
         }
     }

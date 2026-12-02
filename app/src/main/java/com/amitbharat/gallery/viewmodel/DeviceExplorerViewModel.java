@@ -25,6 +25,7 @@ public class DeviceExplorerViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> isSelectionMode = new MutableLiveData<>(false);
     private FilterOptions.SortOrder currentSort = FilterOptions.SortOrder.DATE_DESC;
     private final Stack<String> pathHistory = new Stack<>();
+    private final java.util.concurrent.ExecutorService volumeExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     public DeviceExplorerViewModel(@NonNull Application application) {
         super(application);
@@ -40,10 +41,16 @@ public class DeviceExplorerViewModel extends AndroidViewModel {
     public LiveData<Boolean> getIsSelectionMode() { return isSelectionMode; }
 
     public void loadStorageVolumes() {
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+        volumeExecutor.execute(() -> {
             List<StorageInfo> volumes = StorageUtils.getStorageVolumes(getApplication());
             storageVolumesLive.postValue(volumes);
         });
+    }
+
+    @Override
+    protected void onCleared() {
+        super.onCleared();
+        volumeExecutor.shutdown();
     }
 
     public void navigateTo(String path) {

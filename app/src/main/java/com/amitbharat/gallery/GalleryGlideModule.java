@@ -17,15 +17,14 @@ public final class GalleryGlideModule extends AppGlideModule {
     @Override
     public void applyOptions(@NonNull Context context, @NonNull GlideBuilder builder) {
         MemorySizeCalculator calculator = new MemorySizeCalculator.Builder(context)
-                .setMemoryCacheScreens(2f)
+                .setMemoryCacheScreens(2.5f)
                 .setBitmapPoolScreens(3f)
                 .build();
         builder.setMemoryCache(new LruResourceCache(calculator.getMemoryCacheSize()));
         builder.setBitmapPool(new LruBitmapPool(calculator.getBitmapPoolSize()));
         builder.setDiskCache(new InternalCacheDiskCacheFactory(context, 250 * 1024 * 1024));
         builder.setDefaultRequestOptions(new RequestOptions()
-                .format(DecodeFormat.PREFER_RGB_565)
-                .disallowHardwareConfig());
+                .format(DecodeFormat.PREFER_RGB_565));
     }
 
     @Override

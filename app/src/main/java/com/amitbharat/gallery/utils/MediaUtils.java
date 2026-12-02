@@ -155,16 +155,15 @@ public class MediaUtils {
                     long dateAdded = cursor.getLong(dateAddCol) * 1000;
                     long dateModified = cursor.getLong(dateModCol) * 1000;
                     int mediaType = cursor.getInt(mediaTypeCol);
-                    boolean isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
-                            || (mime != null && mime.startsWith("video/"))
-                            || (name != null && isVideoExtension(name));
-                    boolean isAudio = !isVideo && (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+                    boolean isAudio = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
                             || (mime != null && mime.startsWith("audio/"))
-                            || (name != null && isAudioExtension(name)));
-
+                            || (name != null && isAudioExtension(name));
                     if (isAudio && !includeAudio) {
                         continue;
                     }
+                    boolean isVideo = !isAudio && (mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+                            || (mime != null && mime.startsWith("video/"))
+                            || (name != null && isVideoExtension(name)));
 
                     int width = cursor.getInt(widthCol);
                     int height = cursor.getInt(heightCol);
@@ -302,6 +301,12 @@ public class MediaUtils {
                     long dateAdded = cursor.getLong(dateAddCol) * 1000;
                     long dateModified = cursor.getLong(dateModCol) * 1000;
                     int mediaType = cursor.getInt(mediaTypeCol);
+                    boolean isAudio = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO
+                            || (mime != null && mime.startsWith("audio/"))
+                            || (name != null && isAudioExtension(name));
+                    if (isAudio) {
+                        continue;
+                    }
                     boolean isVideo = mediaType == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
                             || (mime != null && mime.startsWith("video/"))
                             || (name != null && isVideoExtension(name));
@@ -458,7 +463,11 @@ public class MediaUtils {
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".m4a")
                 || lower.endsWith(".flac") || lower.endsWith(".aac") || lower.endsWith(".ogg")
-                || lower.endsWith(".wma") || lower.endsWith(".opus") || lower.endsWith(".m4p");
+                || lower.endsWith(".wma") || lower.endsWith(".opus") || lower.endsWith(".m4p")
+                || lower.endsWith(".amr") || lower.endsWith(".3ga") || lower.endsWith(".awb")
+                || lower.endsWith(".oga") || lower.endsWith(".weba") || lower.endsWith(".mka")
+                || lower.endsWith(".m4b") || lower.endsWith(".m4r") || lower.endsWith(".mid")
+                || lower.endsWith(".midi") || lower.endsWith(".aif") || lower.endsWith(".aiff");
     }
 
     public static List<FolderItem> groupMediaByFolders(List<MediaItem> mediaItems) {
@@ -550,9 +559,13 @@ public class MediaUtils {
     }
 
     public static List<MediaItem> insertDateHeaders(List<MediaItem> items) {
+        return insertDateHeaders(items, null);
+    }
+
+    public static List<MediaItem> insertDateHeaders(List<MediaItem> items, String initialHeaderTitle) {
         if (items == null || items.isEmpty()) return new ArrayList<>();
-        List<MediaItem> result = new ArrayList<>();
-        String currentHeader = null;
+        List<MediaItem> result = new ArrayList<>(items.size() + 8);
+        String currentHeader = initialHeaderTitle;
         for (MediaItem item : items) {
             if (item.isHeader()) continue;
             long itemDate = item.getDateModified();
@@ -576,15 +589,21 @@ public class MediaUtils {
     }
 
     public static String formatDuration(long millis) {
-        long seconds = (millis / 1000) % 60;
-        long minutes = (millis / (1000 * 60)) % 60;
-        long hours = (millis / (1000 * 60 * 60));
+        long totalSeconds = millis / 1000;
+        long seconds = totalSeconds % 60;
+        long minutes = (totalSeconds / 60) % 60;
+        long hours = totalSeconds / 3600;
 
+        StringBuilder sb = new StringBuilder(8);
         if (hours > 0) {
-            return String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds);
-        } else {
-            return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds);
+            if (hours < 10) sb.append('0');
+            sb.append(hours).append(':');
         }
+        if (minutes < 10) sb.append('0');
+        sb.append(minutes).append(':');
+        if (seconds < 10) sb.append('0');
+        sb.append(seconds);
+        return sb.toString();
     }
 
     public static boolean setWallpaper(Context context, Uri uri) {

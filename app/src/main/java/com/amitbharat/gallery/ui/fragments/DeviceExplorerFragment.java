@@ -78,6 +78,8 @@ public class DeviceExplorerFragment extends Fragment implements
         fileAdapter = new FileListAdapter(requireContext());
         fileAdapter.setListener(this);
         binding.recyclerViewFiles.setLayoutManager(new LinearLayoutManager(requireContext()));
+        binding.recyclerViewFiles.setHasFixedSize(true);
+        binding.recyclerViewFiles.setItemViewCacheSize(24);
         binding.recyclerViewFiles.setAdapter(fileAdapter);
 
         binding.recyclerViewFiles.addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
@@ -91,7 +93,13 @@ public class DeviceExplorerFragment extends Fragment implements
                     int totalCount = lm.getItemCount();
                     int lastVisible = ((LinearLayoutManager) lm).findLastVisibleItemPosition();
                     if (!isLoadingMore && currentLoadedCount < allCurrentFiles.size() && totalCount <= lastVisible + 20) {
-                        loadNextChunk();
+                        isLoadingMore = true;
+                        recyclerView.post(() -> {
+                            if (binding != null) {
+                                loadNextChunk();
+                            }
+                            isLoadingMore = false;
+                        });
                     }
                 }
             }
@@ -105,16 +113,17 @@ public class DeviceExplorerFragment extends Fragment implements
 
         setupClickListeners();
         observeViewModel();
+        if (com.amitbharat.gallery.utils.PermissionHelper.hasStoragePermission(requireContext())) {
+            loadDataIfNeeded();
+        }
     }
 
     private void loadNextChunk() {
-        if (isLoadingMore || currentLoadedCount >= allCurrentFiles.size()) return;
-        isLoadingMore = true;
+        if (currentLoadedCount >= allCurrentFiles.size()) return;
         int nextCount = Math.min(currentLoadedCount + LOAD_MORE_PAGE_SIZE, allCurrentFiles.size());
         List<FileItem> more = new ArrayList<>(allCurrentFiles.subList(currentLoadedCount, nextCount));
         fileAdapter.appendItems(more);
         currentLoadedCount = nextCount;
-        isLoadingMore = false;
     }
 
     public void loadDataIfNeeded() {
@@ -132,7 +141,18 @@ public class DeviceExplorerFragment extends Fragment implements
     public void onResume() {
         super.onResume();
         if (hasLoaded && viewModel != null) {
-            viewModel.refresh();
+            if (allCurrentFiles.isEmpty()) {
+                viewModel.loadStorageVolumes();
+                String cur = viewModel.getCurrentPathLive().getValue();
+                if (cur == null || cur.isEmpty()) {
+                    File root = Environment.getExternalStorageDirectory();
+                    if (root != null) {
+                        viewModel.openPath(root.getAbsolutePath());
+                    }
+                } else {
+                    viewModel.refresh();
+                }
+            }
         }
     }
 
@@ -249,6 +269,7 @@ public class DeviceExplorerFragment extends Fragment implements
                 com.amitbharat.gallery.utils.MediaHolder.setCurrentMediaList(imageList);
                 Intent intent = new Intent(requireContext(), com.amitbharat.gallery.ui.activities.ImageViewerActivity.class);
                 intent.putExtra("current_position", clickedIndex);
+                startActivity(intent);
             } else if (isAudioFile(file)) {
                 List<FileItem> allFiles = viewModel.getCurrentFilesLive().getValue();
                 List<MediaItem> audioList = new ArrayList<>();

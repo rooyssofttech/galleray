@@ -25,7 +25,7 @@ public class SplashActivity extends AppCompatActivity {
 
         // Pre-warm media cache in background if permissions are already granted
         if (PermissionHelper.hasStoragePermission(this)) {
-            MediaRepository.getInstance(this).loadMedia(FilterOptions.SortOrder.DATE_DESC);
+            MediaRepository.getInstance(this).loadMediaIfNeeded(FilterOptions.SortOrder.DATE_DESC);
         }
 
         // Fast subtle fade-in animation

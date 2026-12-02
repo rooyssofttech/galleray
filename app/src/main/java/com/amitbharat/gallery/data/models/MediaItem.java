@@ -34,7 +34,8 @@ public class MediaItem implements Serializable {
 
     public static MediaItem createHeader(String title, long timestamp) {
         MediaItem item = new MediaItem();
-        item.setId(title != null ? title.hashCode() : -1);
+        long hdrId = title != null ? (0x8000000000000000L | ((long) title.hashCode() & 0xFFFFFFFFL)) : -1L;
+        item.setId(hdrId);
         item.isHeader = true;
         item.headerTitle = title;
         item.dateAdded = timestamp;
@@ -132,10 +133,7 @@ public class MediaItem implements Serializable {
         if (isAudio) return true;
         if (mimeType != null && mimeType.startsWith("audio/")) return true;
         if (displayName != null) {
-            String n = displayName.toLowerCase(java.util.Locale.ROOT);
-            return n.endsWith(".mp3") || n.endsWith(".wav") || n.endsWith(".m4a") ||
-                   n.endsWith(".flac") || n.endsWith(".aac") || n.endsWith(".ogg") ||
-                   n.endsWith(".wma") || n.endsWith(".opus") || n.endsWith(".m4p");
+            return com.amitbharat.gallery.utils.MediaUtils.isAudioExtension(displayName);
         }
         return false;
     }

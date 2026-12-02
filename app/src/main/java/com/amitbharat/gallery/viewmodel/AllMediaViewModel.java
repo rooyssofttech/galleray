@@ -39,7 +39,11 @@ public class AllMediaViewModel extends AndroidViewModel {
     }
 
     public void loadMedia() {
-        mediaRepository.loadMedia(currentSort);
+        mediaRepository.loadMedia(currentSort, true);
+    }
+
+    public void loadMediaIfNeeded() {
+        mediaRepository.loadMediaIfNeeded(currentSort);
     }
 
     public void setSortOrder(FilterOptions.SortOrder sortOrder) {

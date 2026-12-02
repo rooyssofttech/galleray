@@ -25,6 +25,7 @@ public class FileRepository {
 
     private final MutableLiveData<List<FileItem>> currentFilesLive = new MutableLiveData<>(new ArrayList<>());
     private final MutableLiveData<Boolean> isLoadingLive = new MutableLiveData<>(false);
+    private final java.util.concurrent.atomic.AtomicInteger loadRequestId = new java.util.concurrent.atomic.AtomicInteger(0);
 
     public FileRepository(Context context) {
         this.context = context.getApplicationContext();
@@ -36,9 +37,11 @@ public class FileRepository {
     public LiveData<Boolean> getIsLoadingLive() { return isLoadingLive; }
 
     public void loadDirectory(final String dirPath, final FilterOptions.SortOrder sortOrder) {
+        final int reqId = loadRequestId.incrementAndGet();
         isLoadingLive.postValue(true);
         executor.execute(() -> {
             try {
+                if (reqId != loadRequestId.get()) return;
                 File dir = new File(dirPath);
                 List<FileItem> fileList = new ArrayList<>();
                 boolean showHidden = PreferencesManager.getInstance(context).isShowHiddenFiles();
@@ -47,6 +50,7 @@ public class FileRepository {
                     File[] files = dir.listFiles();
                     if (files != null) {
                         for (File file : files) {
+                            if (reqId != loadRequestId.get()) return;
                             if (!showHidden && (file.isHidden() || file.getName().startsWith("."))) {
                                 continue;
                             }
@@ -55,21 +59,26 @@ public class FileRepository {
                     }
                 }
 
+                if (reqId != loadRequestId.get()) return;
                 sortFileList(fileList, sortOrder);
                 currentFilesLive.postValue(fileList);
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
-                isLoadingLive.postValue(false);
+                if (reqId == loadRequestId.get()) {
+                    isLoadingLive.postValue(false);
+                }
             }
         });
     }
 
     public void loadCategoryFiles(final String category, final FilterOptions.SortOrder sortOrder) {
+        final int reqId = loadRequestId.incrementAndGet();
         isLoadingLive.postValue(true);
         executor.execute(() -> {
             List<FileItem> results = new ArrayList<>();
             try {
+                if (reqId != loadRequestId.get()) return;
                 Uri filesUri;
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                     filesUri = android.provider.MediaStore.Files.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL);

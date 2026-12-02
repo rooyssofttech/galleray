@@ -95,11 +95,23 @@ public class MediaGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         if (position >= 0 && position < mediaList.size()) {
             MediaItem item = mediaList.get(position);
             if (item.isHeader()) {
-                return item.getHeaderTitle() != null ? ("hdr_" + item.getHeaderTitle()).hashCode() : -1;
+                return item.getHeaderTitle() != null
+                        ? (0x8000000000000000L | ((long) item.getHeaderTitle().hashCode() & 0xFFFFFFFFL))
+                        : -1L;
             }
             return item.getId();
         }
         return RecyclerView.NO_ID;
+    }
+
+    public String getLastHeaderTitle() {
+        for (int i = mediaList.size() - 1; i >= 0; i--) {
+            MediaItem item = mediaList.get(i);
+            if (item.isHeader()) {
+                return item.getHeaderTitle();
+            }
+        }
+        return null;
     }
 
     @Override
@@ -128,6 +140,13 @@ public class MediaGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
     }
 
     public void submitList(List<MediaItem> newList) {
+        if (mediaList.isEmpty()) {
+            if (newList != null && !newList.isEmpty()) {
+                mediaList.addAll(newList);
+                notifyItemRangeInserted(0, mediaList.size());
+            }
+            return;
+        }
         DiffUtil.DiffResult diffResult = DiffUtil.calculateDiff(new DiffUtil.Callback() {
             @Override
             public int getOldListSize() { return mediaList.size(); }
@@ -342,23 +361,22 @@ public class MediaGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
             if (item.isAudio()) {
                 Glide.with(context)
                         .load(item.getUri() != null ? item.getUri() : item.getPath())
-                        .thumbnail(0.2f)
                         .override(280, 280)
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .placeholder(R.drawable.ic_audio_disc)
                         .error(R.drawable.ic_audio_disc)
                         .centerCrop()
+                        .dontAnimate()
                         .into(imgThumbnail);
                 tvDuration.setVisibility(View.VISIBLE);
                 tvDuration.setText(item.getDuration() > 0 ? "🎵 " + MediaUtils.formatDuration(item.getDuration()) : "🎵 Audio");
             } else {
                 Glide.with(context)
                         .load(item.getUri() != null ? item.getUri() : item.getPath())
-                        .thumbnail(0.2f)
                         .override(280, 280)
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .centerCrop()
-                        .transition(DrawableTransitionOptions.withCrossFade(100))
+                        .dontAnimate()
                         .into(imgThumbnail);
 
                 if (item.isVideo() && item.getDuration() > 0) {
@@ -407,20 +425,20 @@ public class MediaGridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
             if (item.isAudio()) {
                 Glide.with(context)
                         .load(item.getUri() != null ? item.getUri() : item.getPath())
-                        .thumbnail(0.2f)
                         .override(160, 160)
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .placeholder(R.drawable.ic_audio_disc)
                         .error(R.drawable.ic_audio_disc)
                         .centerCrop()
+                        .dontAnimate()
                         .into(imgThumbnail);
             } else {
                 Glide.with(context)
                         .load(item.getUri() != null ? item.getUri() : item.getPath())
-                        .thumbnail(0.2f)
                         .override(160, 160)
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .centerCrop()
+                        .dontAnimate()
                         .into(imgThumbnail);
             }
 
