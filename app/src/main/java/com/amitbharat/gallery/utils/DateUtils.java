@@ -1,10 +1,12 @@
 package com.amitbharat.gallery.utils;
 
-import android.util.LruCache;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 
 public class DateUtils {
@@ -18,7 +20,14 @@ public class DateUtils {
             () -> new SimpleDateFormat("hh:mm a", Locale.getDefault()));
     private static final ThreadLocal<Date> REUSABLE_DATE = ThreadLocal.withInitial(Date::new);
 
-    private static final LruCache<Long, String> DAY_STRING_CACHE = new LruCache<>(512);
+    private static final int MAX_CACHE_ENTRIES = 512;
+    private static final Map<Long, String> DAY_STRING_CACHE = Collections.synchronizedMap(
+            new LinkedHashMap<Long, String>(MAX_CACHE_ENTRIES, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, String> eldest) {
+                    return size() > MAX_CACHE_ENTRIES;
+                }
+            });
     private static volatile long cachedTodayStartMs = -1L;
     private static volatile long cachedYesterdayStartMs = -1L;
     private static volatile long cachedTomorrowStartMs = -1L;
@@ -47,7 +56,7 @@ public class DateUtils {
                     cachedYesterdayStartMs = cal.getTimeInMillis();
                     cachedTodayStartMs = todayStart;
                     cachedTzOffset = offset;
-                    DAY_STRING_CACHE.evictAll();
+                    DAY_STRING_CACHE.clear();
                 }
             }
         }
