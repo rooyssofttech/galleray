@@ -183,7 +183,7 @@ public class DeviceAiEditorHelper {
                 .setItems(names, (dialog, which) -> {
                     launchOption(activity, contentUri, options.get(which), requestCode);
                 })
-                .setNeutralButton("AI Quality Check", (dialog, which) -> showLocalAiAnalysis(activity, imageFile))
+                .setNeutralButton("AI Quality Check", (dialog, which) -> showLocalAiAnalysis(activity, new File(imagePath)))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
