@@ -1,7 +1,14 @@
 package com.amitbharat.gallery.utils;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+
+import org.json.JSONObject;
+
+import java.util.Iterator;
+import java.util.Locale;
 
 /**
  * 100% On-Device Media AI Analyzer.
@@ -115,5 +122,48 @@ public final class LocalMediaAiAnalyzer {
             sample.recycle();
         }
         return new ImageQualityReport(brightnessScore, sharpnessScore, sceneHint, recommendation);
+    }
+
+    private static final String PREFS_NAME = "gallery_local_ai";
+    private static final String KEY_USAGE_WEIGHTS = "usage_weights";
+
+    /**
+     * Incrementally learns user gallery usage & media category preferences on-device.
+     */
+    public static void recordMediaInteraction(Context context, String category) {
+        if (context == null || category == null || category.trim().isEmpty()) return;
+        final Context appCtx = context.getApplicationContext();
+        final String key = category.trim().toLowerCase(Locale.ROOT);
+        new Thread(() -> {
+            try {
+                SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                JSONObject obj = new JSONObject(prefs.getString(KEY_USAGE_WEIGHTS, "{}"));
+                obj.put(key, obj.optInt(key, 0) + 1);
+                prefs.edit().putString(KEY_USAGE_WEIGHTS, obj.toString()).apply();
+            } catch (Exception ignored) {
+            }
+        }).start();
+    }
+
+    public static String getTopPreferredCategory(Context context) {
+        if (context == null) return "photos";
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            JSONObject obj = new JSONObject(prefs.getString(KEY_USAGE_WEIGHTS, "{}"));
+            String best = "photos";
+            int bestCount = 0;
+            Iterator<String> keys = obj.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                int count = obj.optInt(k, 0);
+                if (count > bestCount) {
+                    bestCount = count;
+                    best = k;
+                }
+            }
+            return best;
+        } catch (Exception ignored) {
+            return "photos";
+        }
     }
 }

@@ -19,8 +19,10 @@ import com.amitbharat.gallery.ui.fragments.DeviceExplorerFragment;
 import com.amitbharat.gallery.ui.fragments.FoldersFragment;
 import com.amitbharat.gallery.ui.fragments.VaultFragment;
 import com.amitbharat.gallery.utils.FileUtils;
+import com.amitbharat.gallery.utils.LocalMediaAiAnalyzer;
 import com.amitbharat.gallery.utils.PermissionHelper;
 import com.amitbharat.gallery.utils.PreferencesManager;
+import com.amitbharat.gallery.utils.VoiceCommandHelper;
 import com.amitbharat.gallery.viewmodel.AllMediaViewModel;
 import java.io.File;
 import androidx.activity.OnBackPressedCallback;
@@ -37,6 +39,7 @@ public class MainActivity extends AppCompatActivity {
     private AllMediaFragment allMediaFragment;
     private FoldersFragment foldersFragment;
     private DeviceExplorerFragment deviceExplorerFragment;
+    private VoiceCommandHelper voiceHelper;
     private long lastBackPressedTime = 0;
 
     @Override
@@ -59,6 +62,33 @@ public class MainActivity extends AppCompatActivity {
         observeSelectionMode();
         setupBackNavigation();
         handleIncomingIntent(getIntent());
+        voiceHelper = new VoiceCommandHelper(this, this::handleVoiceCommand);
+        voiceHelper.attachMicFab();
+    }
+
+    private void handleVoiceCommand(String cmd) {
+        LocalMediaAiAnalyzer.recordMediaInteraction(this, cmd);
+        if (cmd.contains("folder") || cmd.contains("album")) {
+            binding.viewPager.setCurrentItem(1, true);
+        } else if (cmd.contains("file") || cmd.contains("explorer")) {
+            binding.viewPager.setCurrentItem(2, true);
+        } else if (cmd.contains("vault") || cmd.contains("private")) {
+            binding.viewPager.setCurrentItem(3, true);
+        } else if (cmd.contains("storage") || cmd.contains("analyzer") || cmd.contains("clean")) {
+            startActivity(new Intent(this, StorageAnalyzerActivity.class));
+        } else if (cmd.contains("search")) {
+            startActivity(new Intent(this, SearchActivity.class));
+        } else if (cmd.contains("photo") || cmd.contains("media") || cmd.contains("all")) {
+            binding.viewPager.setCurrentItem(0, true);
+        } else {
+            Toast.makeText(this, "Heard: \"" + cmd + "\" (try: photos, folders, vault, storage, search)", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (voiceHelper != null) voiceHelper.destroy();
     }
 
     @Override

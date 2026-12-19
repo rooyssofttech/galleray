@@ -23,6 +23,7 @@
 
     <!-- Wallpaper permission for Image Viewer -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Install Unknown Packages permission for opening APK files -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
