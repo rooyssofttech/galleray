@@ -179,12 +179,33 @@ public class DeviceAiEditorHelper {
         }
 
         new MaterialAlertDialogBuilder(activity)
-                .setTitle("✨ Open in Device AI Editor")
+                .setTitle("✨ On-Device AI Photo Tools")
                 .setItems(names, (dialog, which) -> {
                     launchOption(activity, contentUri, options.get(which), requestCode);
                 })
+                .setNeutralButton("AI Quality Check", (dialog, which) -> showLocalAiAnalysis(activity, imageFile))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    public static void showLocalAiAnalysis(Activity activity, File imageFile) {
+        if (activity == null || imageFile == null || !imageFile.exists()) return;
+        new Thread(() -> {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = 4;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(imageFile.getAbsolutePath(), opts);
+            LocalMediaAiAnalyzer.ImageQualityReport report = LocalMediaAiAnalyzer.analyzeBitmap(bmp);
+            if (bmp != null) bmp.recycle();
+            activity.runOnUiThread(() -> {
+                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    new MaterialAlertDialogBuilder(activity)
+                            .setTitle("On-Device AI Photo Analysis")
+                            .setMessage(report.formatSummary())
+                            .setPositiveButton("OK", null)
+                            .show();
+                }
+            });
+        }).start();
     }
 
     private static void launchOption(Activity activity, Uri contentUri, AiEditorOption option, int requestCode) {
